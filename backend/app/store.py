@@ -26,9 +26,20 @@ class Store:
                     for name, rows in SEED_ROWS.items()
                 ],
             )
+            # 观测附件领域的单行聚合文档：附件单、回执、更正提交、证据包、
+            # 证据台账与审核采用快照都在这一份文档内事务性更新。
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS att_doc (id INTEGER PRIMARY KEY CHECK (id = 1), doc TEXT NOT NULL)"
+            )
+            db.execute("INSERT OR IGNORE INTO att_doc (id, doc) VALUES (1, ?)", ("{}",))
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
+
+    def current_db(self):
+        """返回当前 edit() 事务持有的连接；不在事务中时返回 None。"""
+        active = self.active.get()
+        return active[1] if active else None
 
     @contextmanager
     def edit(self, module):

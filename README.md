@@ -77,3 +77,20 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 观测附件单与结论证据台账
+
+观测记录支持「登记附件清单 → 逐件收件取回执 → 断线按原单续收 → 收齐同步结论证据台账 → 结论审核采用并固化快照 → 补交更正版后旧证据仍可回查」的完整链路。
+
+- 前端入口：左侧导航「观测附件单」(`/attachment-slips`)；观测记录每行有「附件单续收」；实验结论页底部有「结论证据台账」面板。
+- 后端领域逻辑：`backend/app/attachments.py`（`AttachmentService`），持久化在 sqlite 的 `att_doc` 单行文档中，与模块 JSON 仓库同库、事务内更新。
+- 主要接口（前缀 `/api/observation-attachments`）：
+  - `POST /slips` 登记附件单（`observation_id` + `items:[名称...]`，可选 `conclusion_id`）；`GET /slips`、`GET /slips/{id}`、`GET /observations/{oid}/slip`、`POST /slips/{id}/resume`、`GET /receipts/{rid}/slip` 按回执/观测恢复原单。
+  - `POST /slips/{id}/receive` 逐件收件（JSON `content_base64` 或 multipart 文件），每次核对原观测归属与附件哈希；槽位幂等，同槽同内容重放/同幂等键只回原回执，已收件槽位拒绝异内容替换。
+  - `POST /slips/{id}/complete` 收齐并同步台账（幂等）；最后一件收件时也会自动建包同步。
+  - `POST /corrections` 独立的同名更正提交（按观测留痕并标记同名槽位，但绝不改写原单）；`GET /corrections`。
+  - `GET /packages`、`GET /packages/{id}`、`GET /packages/{id}/files/{ref}/content`；`POST /packages/{id}/revise` 用更正提交或新文件生成下一版更正证据包。
+  - `GET /ledger`、`GET /conclusion/{cid}/evidence` 台账聚合；`GET /adoptions`、`GET /adoptions/{id}`、`GET /adoptions/{id}/files/{ref}/content` 审核采用的不可变证据快照。
+- 结论审核门禁：`ConclusionService` 的「结论审核」先调用 `AttachmentService.audit_conclusion`，关联附件单未全部收齐时返回 `ok:false`（结论保持原状态）；审核通过后把当时完整证据的文件内容深拷贝为采用快照并在结论行写入 `adoption_id`。之后补交更正版只更新台账最新版本，不改变快照，旧记录可随时打开原证据。
+- 场景回归测试：`backend/tests/test_attachment_flow.py`（含断线续收、同名更正隔离、重复完成幂等、审核门禁、更正版后旧证据回查、multipart、哈希核对）。运行：`cd backend && .venv/bin/python -m pytest tests/ -q`。
+

@@ -51,6 +51,15 @@
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
+              v-if="meta.key === 'observation'"
+              class="link attachment-entry"
+              type="button"
+              :data-testid="`row-${row.id}-attachment-slip`"
+              @click="openAttachmentSlip(row)"
+            >
+              附件单续收
+            </button>
+            <button
               v-for="action in meta.actions"
               :key="action"
               class="link"
@@ -69,6 +78,8 @@
         </tr>
       </tbody>
     </table></div>
+
+    <ConclusionEvidencePanel v-if="meta.key === 'conclusion'" @changed="reload" />
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -95,7 +106,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
+import ConclusionEvidencePanel from '@/components/ConclusionEvidencePanel.vue'
 import {
   createEntry,
   downloadEntries,
@@ -106,6 +119,7 @@ import {
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
+const router = useRouter()
 const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
@@ -174,6 +188,10 @@ async function runAction(action: string, row: EntryRow) {
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
+}
+
+function openAttachmentSlip(row: EntryRow) {
+  void router.push({ path: '/attachment-slips', query: { observation_id: String(row.id) } })
 }
 
 let requestNumber = 0
